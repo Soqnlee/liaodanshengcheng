@@ -1,0 +1,13 @@
+料单工坊 1.5.1
+
+Python: https://www.python.org/ (PSF License)
+PySide6 / Qt: https://www.qt.io/licensing/open-source-lgpl-obligations (LGPLv3)
+PySide6 source: https://code.qt.io/pyside/pyside-setup.git
+Qt source: https://code.qt.io/qt/qtbase.git
+Qt PDF source: https://code.qt.io/qt/qtwebengine.git
+ReportLab: https://www.reportlab.com/ (BSD License)
+Pillow: https://python-pillow.org/ (HPND License)
+Noto Sans SC: https://github.com/notofonts/noto-cjk (SIL Open Font License 1.1)
+Noto font license is included in assets/OFL.txt and embedded alongside the font.
+
+This project does not modify these open-source libraries. Source code for the application is included in the project folder. The executable uses dynamically linked Qt libraries bundled by PyInstaller. Users may replace these libraries or rebuild the executable from the supplied application source for their own use.

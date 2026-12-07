@@ -7,70 +7,123 @@ from pathlib import Path
 from queue import Queue, Empty
 import sys
 
-from PySide6.QtCore import QSettings, QTimer, Qt, QBuffer, QIODevice, QStandardPaths
-from PySide6.QtGui import QAction, QFont, QFontDatabase, QIcon
+from PySide6.QtCore import QSettings, QTimer, Qt, QBuffer, QIODevice, QSize, QStandardPaths
+from PySide6.QtGui import QAction, QColor, QFont, QFontDatabase, QIcon
 from PySide6.QtPdf import QPdfDocument
 from PySide6.QtPdfWidgets import QPdfView
 from PySide6.QtWidgets import (QApplication, QAbstractItemView, QCheckBox, QComboBox,
-    QDialog, QFileDialog, QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
-    QMainWindow, QMessageBox, QPushButton, QProgressBar, QStackedWidget, QTabWidget,
-    QTableWidget, QTableWidgetItem, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
+    QDialog, QFileDialog, QFrame, QGraphicsDropShadowEffect, QHBoxLayout, QHeaderView,
+    QLabel, QLineEdit, QMainWindow, QMessageBox, QPushButton, QProgressBar,
+    QStackedWidget, QTabWidget, QTableWidget, QTableWidgetItem, QTreeWidget,
+    QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from .model import Dataset, Source, DataConflictError, combine, discover, fmt, materials, orders, parse_file, rooms
 from .report import ReportOptions, export_csv, export_pdfs, pdf_bytes, source_output_folders
 from .desktop import open_in_edge
 
 
+BASE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
+ASSETS = BASE_DIR / "assets"
+
 STYLE = """
-QWidget { color: #20344c; font-family: 'Noto Sans SC', 'Microsoft YaHei UI'; font-size: 20px; }
-QMainWindow, QWidget#root, QDialog { background: #f1f4f8; }
-QFrame#card { background: white; border: 1px solid #d6dfe9; border-radius: 12px; }
-QLabel#brand { font-size: 28px; font-weight: 700; }
-QLabel#step { font-size: 23px; font-weight: 600; }
-QLabel#muted { color: #506177; font-size: 19px; }
-QLabel#selection { color: #2455a4; font-size: 19px; font-weight: 600; }
-QLabel#source { color: #405673; font-size: 18px; }
-QLabel#empty { color: #506177; font-size: 24px; }
-QLabel#notice { background: #fff2df; color: #764719; padding: 12px; border-radius: 8px; }
-QLabel#success { background: #e5f4e9; color: #235b34; padding: 12px; border-radius: 8px; }
-QPushButton { background: white; border: 1px solid #bac8da; border-radius: 8px; padding: 12px 22px; min-height: 32px; }
-QPushButton:hover { background: #edf3fc; border-color: #5178b3; }
-QPushButton:pressed { background: #dce8fa; }
-QPushButton:focus { border: 2px solid #193d78; }
-QPushButton:disabled { color: #8b98a8; background: #edf0f4; border-color: #d9e0e9; }
-QPushButton#primary { background: #245edb; color: white; border-color: #245edb; font-weight: 600; }
-QPushButton#primary:hover { background: #194dbb; }
-QPushButton#primary:disabled { background: #b4c7e7; border-color: #b4c7e7; }
-QPushButton#primary:focus, QPushButton#generate:focus, QPushButton#simpleGenerate:focus { border: 2px solid #193d78; }
-QPushButton#settings { font-size: 19px; padding: 8px 14px; min-height: 24px; }
-QPushButton#generate { background: #245edb; color: white; border-color: #245edb; font-size: 22px; font-weight: 600; min-height: 40px; }
-QPushButton#generate:hover { background: #194dbb; }
-QPushButton#generate:disabled { background: #b4c7e7; border-color: #b4c7e7; }
-QPushButton#simpleGenerate { background: #eaf1ff; color: #204f9f; border-color: #a9c2eb; font-size: 22px; font-weight: 600; }
-QPushButton#simpleGenerate:hover { background: #dce8fc; border-color: #5178b3; }
-QPushButton#simpleGenerate:disabled { color: #8796ab; background: #edf0f4; border-color: #d9e0e9; }
-QPushButton#preview { font-size: 19px; padding: 12px 14px; }
-QLineEdit, QComboBox { background: white; border: 1px solid #b6c4d6; border-radius: 6px; padding: 9px 12px; }
-QComboBox::drop-down { width: 30px; }
-QTreeWidget, QTableWidget { background: white; alternate-background-color: #f4f7fb; border: none; outline: none; }
-QTreeWidget::item { padding: 8px 8px; border-bottom: 1px solid #edf1f6; }
-QTreeWidget::item:hover { background: #eef4ff; }
-QTreeWidget::item:selected, QTableWidget::item:selected { background: #e6efff; color: #20344c; }
-QTreeWidget::indicator, QCheckBox::indicator { width: 28px; height: 28px; }
-QTreeWidget::indicator:unchecked, QCheckBox::indicator:unchecked { background: white; border: 2px solid #a8b6c9; border-radius: 6px; }
-QTreeWidget::indicator:checked, QCheckBox::indicator:checked { background: #245edb; border: 2px solid #245edb; border-radius: 6px; image: url("$CHECK_ICON"); }
-QCheckBox::indicator:indeterminate { background: #245edb; border: 2px solid #245edb; border-radius: 6px; image: url("$PARTIAL_ICON"); }
-QHeaderView::section { background: #edf2f8; border: none; padding: 10px; color: #40526a; }
-QCheckBox { spacing: 12px; }
-QCheckBox:disabled { color: #8b98a8; }
-QCheckBox::indicator:disabled { background: #edf0f4; border-color: #d1dbe8; }
-QTabWidget::pane { background: white; border: 1px solid #dce3ec; border-radius: 8px; }
-QTabBar::tab { padding: 12px 24px; color: #506177; }
-QTabBar::tab:selected { background: white; color: #245edb; }
-QStatusBar { background: #f1f4f8; color: #506177; font-size: 18px; }
-QScrollBar:vertical { background: #edf1f6; width: 20px; }
-QScrollBar::handle:vertical { background: #a4b4c9; border-radius: 7px; min-height: 40px; }
-QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }
+/* ---------- 全局 ---------- */
+QWidget { color: #1e293b; font-family: 'Noto Sans SC', 'Microsoft YaHei UI'; font-size: 15px; }
+QMainWindow, QWidget#root, QDialog { background: #eef2f7; }
+
+/* ---------- 卡片 ---------- */
+QFrame#card { background: white; border: 1px solid #e2e8f0; border-radius: 14px; }
+
+/* ---------- 标题与文字 ---------- */
+QLabel#brand { font-size: 21px; font-weight: 700; color: #0f172a; }
+QLabel#subtitle { color: #64748b; font-size: 13px; }
+QLabel#step { font-size: 17px; font-weight: 600; color: #0f172a; }
+QLabel#stepBadge { background: #eaf1ff; color: #2563eb; font-size: 15px; font-weight: 700; border-radius: 14px; }
+QLabel#caption { color: #475569; font-size: 13px; font-weight: 600; }
+QLabel#muted { color: #64748b; font-size: 13px; }
+QLabel#hint { color: #94a3b8; font-size: 13px; }
+QLabel#selection { color: #2563eb; font-size: 14px; font-weight: 600; }
+QLabel#source { color: #475569; font-size: 13px; }
+QLabel#empty { color: #64748b; font-size: 18px; font-weight: 600; }
+QLabel#emptyHint { color: #94a3b8; font-size: 13px; }
+
+/* ---------- 提示条 ---------- */
+QLabel#notice { background: #fff7ed; color: #9a3412; padding: 10px 14px; border-radius: 10px; border: 1px solid #fed7aa; }
+QLabel#success { background: #ecfdf3; color: #15803d; padding: 10px 14px; border-radius: 10px; border: 1px solid #bbf7d0; }
+
+/* ---------- 按钮 ---------- */
+QPushButton { background: white; border: 1px solid #cbd5e1; border-radius: 8px; padding: 9px 18px; min-height: 24px; color: #1e293b; }
+QPushButton:hover { background: #f1f5f9; border-color: #94a3b8; }
+QPushButton:pressed { background: #e2e8f0; }
+QPushButton:focus { border: 2px solid #2563eb; padding: 8px 17px; }
+QPushButton:disabled { color: #94a3b8; background: #f1f5f9; border-color: #e2e8f0; }
+QPushButton#primary, QPushButton#simpleGenerate { background: #1d4ed8; color: white; border-color: #1d4ed8; font-weight: 600; }
+QPushButton#primary:hover, QPushButton#simpleGenerate:hover { background: #1e40af; border-color: #1e40af; }
+QPushButton#primary:pressed, QPushButton#simpleGenerate:pressed { background: #172554; border-color: #172554; }
+QPushButton#primary:disabled, QPushButton#simpleGenerate:disabled { background: #c3d2f2; border-color: #c3d2f2; color: white; }
+QPushButton#primary:focus, QPushButton#simpleGenerate:focus { border: 2px solid #93c5fd; padding: 8px 17px; }
+QPushButton#simpleGenerate { font-size: 16px; }
+QPushButton#generate { background: white; color: #334155; border-color: #cbd5e1; font-weight: 600; font-size: 16px; }
+QPushButton#generate:hover { background: #f8fafc; border-color: #94a3b8; }
+QPushButton#generate:pressed { background: #e2e8f0; border-color: #94a3b8; }
+QPushButton#generate:disabled { color: #94a3b8; background: #f1f5f9; border-color: #e2e8f0; }
+QPushButton#generate:focus { border: 2px solid #94a3b8; padding: 8px 17px; }
+QPushButton#settings { font-size: 14px; padding: 7px 14px; }
+QPushButton#bannerBtn { padding: 6px 12px; font-size: 13px; min-height: 20px; }
+QPushButton#preview { min-width: 104px; }
+
+/* ---------- 输入控件 ---------- */
+QLineEdit, QComboBox { background: white; border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px 12px; selection-background-color: #bfdbfe; }
+QLineEdit:focus, QComboBox:focus { border: 1px solid #2563eb; }
+QLineEdit:read-only { background: #f8fafc; color: #64748b; }
+QComboBox::drop-down { width: 30px; border: none; }
+QComboBox::down-arrow { image: url("$ARROW_ICON"); width: 14px; height: 14px; }
+QComboBox QAbstractItemView { background: white; border: 1px solid #e2e8f0; border-radius: 8px; padding: 4px; selection-background-color: #eaf1ff; selection-color: #1e293b; outline: none; }
+QComboBox QAbstractItemView::item { min-height: 28px; padding: 2px 8px; border-radius: 6px; }
+
+/* ---------- 列表与表格 ---------- */
+QTreeWidget, QTableWidget { background: white; alternate-background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; outline: none; }
+QTableWidget { gridline-color: #e2e8f0; }
+QTreeWidget::item { padding: 9px 8px; border: none; }
+QTreeWidget::item:hover { background: #f1f6ff; }
+QTreeWidget::item:selected, QTableWidget::item:selected { background: #eaf1ff; color: #1e293b; }
+QTreeWidget::indicator, QCheckBox::indicator { width: 20px; height: 20px; }
+QTreeWidget::indicator:unchecked, QCheckBox::indicator:unchecked { background: white; border: 2px solid #94a3b8; border-radius: 5px; }
+QTreeWidget::indicator:unchecked:hover, QCheckBox::indicator:unchecked:hover { border-color: #2563eb; }
+QTreeWidget::indicator:checked, QCheckBox::indicator:checked { background: #2563eb; border: 2px solid #2563eb; border-radius: 5px; image: url("$CHECK_ICON"); }
+QCheckBox::indicator:indeterminate { background: #2563eb; border: 2px solid #2563eb; border-radius: 5px; image: url("$PARTIAL_ICON"); }
+QHeaderView::section { background: #f8fafc; border: none; border-bottom: 1px solid #e2e8f0; padding: 10px 12px; color: #64748b; font-weight: 600; }
+QHeaderView::section:first { border-top-left-radius: 10px; }
+QHeaderView::section:last { border-top-right-radius: 10px; }
+QCheckBox { spacing: 8px; }
+QCheckBox:disabled { color: #94a3b8; }
+QCheckBox::indicator:disabled { background: #f1f5f9; border-color: #cbd5e1; }
+
+/* ---------- 选项卡 ---------- */
+QTabWidget::pane { background: white; border: 1px solid #e2e8f0; border-radius: 12px; top: 6px; }
+QTabBar { qproperty-drawBase: 0; }
+QTabBar::tab { padding: 8px 18px; color: #64748b; border-radius: 8px; margin: 2px 2px 8px 2px; }
+QTabBar::tab:hover { color: #1e293b; background: #f1f5f9; }
+QTabBar::tab:selected { background: #eaf1ff; color: #1d4ed8; font-weight: 600; }
+
+/* ---------- 状态栏与进度条 ---------- */
+QStatusBar { background: #eef2f7; color: #64748b; font-size: 13px; border-top: 1px solid #e2e8f0; }
+QStatusBar::item { border: none; }
+QProgressBar { background: #e2e8f0; border: none; border-radius: 4px; }
+QProgressBar::chunk { background: #2563eb; border-radius: 4px; }
+
+/* ---------- 滚动条 ---------- */
+QScrollBar:vertical { background: transparent; width: 10px; margin: 4px 2px; }
+QScrollBar::handle:vertical { background: #cbd5e1; border-radius: 5px; min-height: 32px; }
+QScrollBar::handle:vertical:hover { background: #94a3b8; }
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+QScrollBar:horizontal { background: transparent; height: 10px; margin: 2px 4px; }
+QScrollBar::handle:horizontal { background: #cbd5e1; border-radius: 5px; min-width: 32px; }
+QScrollBar::handle:horizontal:hover { background: #94a3b8; }
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0; }
+
+/* ---------- 其他 ---------- */
+QToolTip { background: #0f172a; color: white; border: none; padding: 6px 10px; border-radius: 6px; font-size: 13px; }
+QMessageBox QPushButton { min-width: 88px; }
 """
 
 
@@ -91,12 +144,26 @@ def button(text, callback, primary=False):
     return w
 
 
+def step_badge(number):
+    """步骤编号：圆形浅蓝底、蓝色数字。"""
+    w = QLabel(str(number))
+    w.setObjectName("stepBadge")
+    w.setFixedSize(28, 28)
+    w.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    return w
+
+
 def card():
     frame = QFrame()
     frame.setObjectName("card")
+    shadow = QGraphicsDropShadowEffect(frame)
+    shadow.setBlurRadius(28)
+    shadow.setOffset(0, 3)
+    shadow.setColor(QColor(15, 23, 42, 16))
+    frame.setGraphicsEffect(shadow)
     layout = QVBoxLayout(frame)
-    layout.setContentsMargins(16, 12, 16, 12)
-    layout.setSpacing(8)
+    layout.setContentsMargins(20, 16, 20, 16)
+    layout.setSpacing(10)
     return frame, layout
 
 
@@ -195,11 +262,12 @@ class SettingsDialog(QDialog):
         g = QVBoxLayout(general)
         g.setContentsMargins(20, 20, 20, 20)
         g.setSpacing(12)
-        g.addWidget(label("料单标题"))
+        g.addWidget(label("料单标题", "caption"))
         self.title_edit = QLineEdit(window.options.title)
         self.title_edit.setMaxLength(30)
         g.addWidget(self.title_edit)
-        g.addWidget(label("料单保存位置"))
+        g.addSpacing(6)
+        g.addWidget(label("料单保存位置", "caption"))
         output = QHBoxLayout()
         self.output_edit = QLineEdit(window.output_description())
         self.output_edit.setReadOnly(True)
@@ -210,9 +278,11 @@ class SettingsDialog(QDialog):
         self.size_combo.addItems(["成品尺寸", "开料尺寸"])
         self.size_combo.setCurrentIndex(1 if window.options.mode == "cut" else 0)
         size_row = QHBoxLayout()
-        size_row.addWidget(label("料单使用的尺寸"))
+        size_row.addWidget(label("料单使用的尺寸", "caption"))
         size_row.addWidget(self.size_combo, 1)
         g.addLayout(size_row)
+        g.addSpacing(4)
+        g.addWidget(label("生成选项", "caption"))
         self.selected_only = QCheckBox("只生成文件里已选中的板件")
         self.selected_only.setChecked(window.selected_only)
         self.dedupe = QCheckBox("重复板件只计算一次")
@@ -236,6 +306,8 @@ class SettingsDialog(QDialog):
 
         sources = QWidget()
         s = QVBoxLayout(sources)
+        s.setContentsMargins(16, 16, 16, 16)
+        s.setSpacing(8)
         s.addWidget(label("取消勾选的文件，不参与生成料单。", "muted"))
         self.file_tree = QTreeWidget()
         self.file_tree.setHeaderLabels(["JSON 文件", "板件数量"])
@@ -306,36 +378,52 @@ class MainWindow(QMainWindow):
         root.setObjectName("root")
         self.setCentralWidget(root)
         layout = QVBoxLayout(root)
-        layout.setContentsMargins(16, 12, 16, 10)
-        layout.setSpacing(10)
+        layout.setContentsMargins(20, 16, 20, 12)
+        layout.setSpacing(14)
+
         heading = QHBoxLayout()
-        heading.addWidget(label("料单生成", "brand"))
+        title_box = QVBoxLayout()
+        title_box.setSpacing(2)
+        title_box.addWidget(label("料单工坊", "brand"))
+        title_box.addWidget(label("把 NC 导出的 JSON 变成 PDF 料单", "subtitle"))
+        heading.addLayout(title_box)
         heading.addStretch()
         self.settings_btn = button("更多设置", self.show_settings)
         self.settings_btn.setObjectName("settings")
+        self.settings_btn.setIcon(QIcon(str(ASSETS / "gear.svg")))
+        self.settings_btn.setIconSize(QSize(16, 16))
         heading.addWidget(self.settings_btn)
         layout.addLayout(heading)
 
         source_card, sc = card()
-        choose = QHBoxLayout()
-        choose.addWidget(label("1.", "step"))
-        self.import_btn = button("选择 JSON", self.choose_files, True)
-        self.import_btn.setMinimumWidth(200)
-        self.import_btn.setMinimumHeight(52)
-        choose.addWidget(self.import_btn)
-        choose.addStretch()
+        source_heading = QHBoxLayout()
+        source_heading.addWidget(step_badge(1))
+        source_heading.addWidget(label("选择 JSON 文件", "step"))
+        source_heading.addStretch()
         self.source_info = label("未选择 JSON", "source")
         self.source_info.setWordWrap(True)
         self.source_info.setMaximumWidth(420)
         self.source_info.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        choose.addWidget(self.source_info, 1)
+        source_heading.addWidget(self.source_info, 1)
+        sc.addLayout(source_heading)
+        choose = QHBoxLayout()
+        self.import_btn = button("选择 JSON", self.choose_files, True)
+        self.import_btn.setMinimumWidth(180)
+        self.import_btn.setMinimumHeight(46)
+        self.import_btn.setIcon(QIcon(str(ASSETS / "file-plus.svg")))
+        self.import_btn.setIconSize(QSize(18, 18))
+        choose.addWidget(self.import_btn)
+        choose.addStretch()
+        choose.addWidget(label("可一次选择多个文件，也可以直接把 JSON 拖进窗口", "hint"))
         sc.addLayout(choose)
         layout.addWidget(source_card)
 
         order_card, oc = card()
         order_heading = QHBoxLayout()
-        order_heading.addWidget(label("2. 勾选房间", "step"))
+        order_heading.addWidget(step_badge(2))
+        order_heading.addWidget(label("勾选要生成的房间", "step"))
         order_heading.addStretch()
+        order_heading.addWidget(label("点整行即可勾选或取消", "hint"))
         self.all_rooms = QCheckBox("全选")
         self.all_rooms.setTristate(True)
         self.all_rooms.setAccessibleName("全选房间")
@@ -344,8 +432,17 @@ class MainWindow(QMainWindow):
         oc.addLayout(order_heading)
         self.room_stack = QStackedWidget()
         self.room_stack.setMinimumHeight(160)
-        empty = label("还没选择 JSON\n点上面的「选择 JSON」开始", "empty")
-        empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        empty = QWidget()
+        empty_layout = QVBoxLayout(empty)
+        empty_title = label("尚未选择 JSON", "empty")
+        empty_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        empty_hint = label("点击上方「选择 JSON」，或把 JSON 文件拖进窗口", "emptyHint")
+        empty_hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        empty_layout.addStretch()
+        empty_layout.addWidget(empty_title)
+        empty_layout.addSpacing(4)
+        empty_layout.addWidget(empty_hint)
+        empty_layout.addStretch()
         self.room_stack.addWidget(empty)
         self.room_tree = RoomList()
         self.room_tree.setHeaderLabels(["房间名称", "所属地址", "板件数量"])
@@ -370,30 +467,34 @@ class MainWindow(QMainWindow):
         notice_layout = QHBoxLayout(self.notice_row)
         notice_layout.setContentsMargins(0, 0, 0, 0)
         notice_layout.addWidget(self.notice, 1)
-        notice_layout.addWidget(button("查看原因", self.show_problem))
+        view_reason = button("查看原因", self.show_problem)
+        view_reason.setObjectName("bannerBtn")
+        notice_layout.addWidget(view_reason)
         self.notice_row.hide()
         layout.addWidget(self.notice_row)
         footer_card, fc = card()
         footer_heading = QHBoxLayout()
-        self.footer_title = label("3. 生成料单", "step")
+        footer_heading.addWidget(step_badge(3))
+        self.footer_title = label("生成料单", "step")
         footer_heading.addWidget(self.footer_title)
         footer_heading.addStretch()
         self.selection_info = label("", "selection")
         footer_heading.addWidget(self.selection_info)
         fc.addLayout(footer_heading)
         actions = QHBoxLayout()
+        actions.setSpacing(10)
         self.preview_btn = button("查看料单", self.view_or_open)
         self.preview_btn.setObjectName("preview")
-        self.preview_btn.setMinimumHeight(60)
+        self.preview_btn.setMinimumHeight(48)
         actions.addWidget(self.preview_btn)
         self.simple_btn = button("生成简版", self.export_simple)
         self.simple_btn.setObjectName("simpleGenerate")
-        self.simple_btn.setMinimumHeight(60)
+        self.simple_btn.setMinimumHeight(48)
         self.simple_btn.setToolTip("材料、厚度、特殊工艺汇总；不列具体板件")
         actions.addWidget(self.simple_btn, 1)
         self.export_btn = button("生成详细版", self.export, True)
         self.export_btn.setObjectName("generate")
-        self.export_btn.setMinimumHeight(60)
+        self.export_btn.setMinimumHeight(48)
         self.export_btn.setToolTip("包含板件名称、数量和尺寸明细")
         actions.addWidget(self.export_btn, 1)
         fc.addLayout(actions)
@@ -401,7 +502,7 @@ class MainWindow(QMainWindow):
         self.progress = QProgressBar()
         self.progress.setRange(0, 0)
         self.progress.setMaximumWidth(160)
-        self.progress.setMaximumHeight(14)
+        self.progress.setMaximumHeight(8)
         self.progress.hide()
         self.statusBar().addPermanentWidget(self.progress)
         action = QAction("选择 JSON", self)
@@ -526,8 +627,8 @@ class MainWindow(QMainWindow):
         self.export_btn.setEnabled(valid)
         self.simple_btn.setEnabled(valid)
         self.preview_btn.setEnabled(valid or bool(self.last_generated) and not self.busy)
-        self.footer_title.setText(("3. 简版已生成" if getattr(self, "last_generated_simple", False) else "3. 详细版已生成") if self.last_generated else "3. 生成料单")
-        self.footer_title.setStyleSheet("color: #235b34;" if self.last_generated else "")
+        self.footer_title.setText(("简版已生成" if getattr(self, "last_generated_simple", False) else "详细版已生成") if self.last_generated else "生成料单")
+        self.footer_title.setStyleSheet("color: #15803d;" if self.last_generated else "")
         if self.busy:
             self.selection_info.setText("正在处理，请稍等…")
         elif self.last_generated:
@@ -749,15 +850,15 @@ class MainWindow(QMainWindow):
 
 def configure_application(app):
     app.setApplicationName("料单工坊")
-    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
-    font = base / "assets/NotoSansSC-Regular.ttf"
+    font = ASSETS / "NotoSansSC-Regular.ttf"
     if font.exists():
         QFontDatabase.addApplicationFont(str(font))
     app.setStyle("Fusion")
-    app.setStyleSheet(STYLE.replace("$CHECK_ICON", (base / "assets/check.svg").as_posix())
-        .replace("$PARTIAL_ICON", (base / "assets/check-partial.svg").as_posix()))
+    app.setStyleSheet(STYLE.replace("$CHECK_ICON", (ASSETS / "check.svg").as_posix())
+        .replace("$PARTIAL_ICON", (ASSETS / "check-partial.svg").as_posix())
+        .replace("$ARROW_ICON", (ASSETS / "chevron-down.svg").as_posix()))
     app.setFont(QFont("Noto Sans SC", 14))
-    icon = base / "assets/icon.ico"
+    icon = ASSETS / "icon.ico"
     if icon.exists():
         app.setWindowIcon(QIcon(str(icon)))
 

@@ -11,7 +11,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Tests failed.' }
 $taskVersion = & $taskPython -c 'from material_app import __version__; print(__version__)'
 if ($taskVersion -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid version.' }
 $taskReleaseDirectory = Join-Path $PSScriptRoot ('发布\v' + $taskVersion)
-& $taskPython -m PyInstaller --noconfirm --clean --onefile --windowed --name '料单工坊' --icon 'assets\icon.ico' --add-data 'assets\NotoSansSC-Regular.ttf;assets' --add-data 'assets\OFL.txt;assets' --add-data 'assets\icon.ico;assets' --add-data 'assets\check.svg;assets' --add-data 'assets\check-partial.svg;assets' --exclude-module tkinter --distpath $taskReleaseDirectory --workpath 'build' app.py
+& $taskPython -m PyInstaller --noconfirm --clean --onefile --windowed --name '料单工坊' --icon 'assets\icon.ico' --add-data 'assets\NotoSansSC-Regular.ttf;assets' --add-data 'assets\OFL.txt;assets' --add-data 'assets\icon.ico;assets' --add-data 'assets\check.svg;assets' --add-data 'assets\check-partial.svg;assets' --add-data 'assets\chevron-down.svg;assets' --add-data 'assets\file-plus.svg;assets' --add-data 'assets\gear.svg;assets' --exclude-module tkinter --distpath $taskReleaseDirectory --workpath 'build' app.py
 if ($LASTEXITCODE -ne 0) { throw 'Packaging failed.' }
 Copy-Item -LiteralPath '使用说明.md' -Destination (Join-Path $taskReleaseDirectory '使用说明.md') -Force
 Copy-Item -LiteralPath '开源组件说明.txt' -Destination (Join-Path $taskReleaseDirectory '开源组件说明.txt') -Force
